@@ -1,3 +1,4 @@
+import os
 import subprocess
 from datetime import date, datetime, timedelta, timezone
 
@@ -35,6 +36,23 @@ def test_matching_by_name_too(tmp_path):
     by_name, _, _ = collect([tmp_path], 2026, ["ada lovelace"])
     by_email, _, _ = collect([tmp_path], 2026, ["ada@example.com"])
     assert {c.sha for c in by_name} == {c.sha for c in by_email}
+
+
+def test_commit_rebased_after_new_year_still_counts(tmp_path):
+    # Authored in December 2025 but rebased (new committer date) in January 2026.
+    # The year is decided by author date, so it belongs in the 2025 wrapped.
+    repo = tmp_path / "proj"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "a.py").write_text("print(1)\n")
+    env = {"GIT_AUTHOR_NAME": "Ada Lovelace", "GIT_AUTHOR_EMAIL": "ada@example.com",
+           "GIT_COMMITTER_NAME": "Ada Lovelace", "GIT_COMMITTER_EMAIL": "ada@example.com",
+           "GIT_AUTHOR_DATE": "2025-12-20T15:00:00-05:00", "GIT_COMMITTER_DATE": "2026-01-05T09:00:00-05:00",
+           "HOME": str(tmp_path), "PATH": os.environ["PATH"]}
+    subprocess.run(["git", "-C", str(repo), "add", "a.py"], check=True, env=env)
+    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "late december work"], check=True, env=env)
+    commits, _, _ = collect([repo], 2025, ["ada@example.com"])
+    assert [c.subject for c in commits] == ["late december work"]
+    assert collect([repo], 2026, ["ada@example.com"])[0] == []
 
 
 def c(day, hour=12, files=(("a.py", 10, 2),), subject="work", repo="r"):
