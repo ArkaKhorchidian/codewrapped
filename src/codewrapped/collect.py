@@ -83,8 +83,11 @@ def my_identities(repos: list[Path]) -> set[str]:
 def read_commits(repo: Path, year: int, identities: set[str] | None) -> Iterator[Commit]:
     """Non-merge commits from all refs, authored in `year`, by anyone in `identities` (None = everyone)."""
     fmt = f"{RS}%H{US}%ae{US}%an{US}%aI{US}%s"
+    # --since/--until filter on committer date, but the year is decided by author date below. A commit is
+    # committed no earlier than it is authored, so --since is a safe lower bound; an --until bound would drop
+    # commits authored in `year` and rebased, amended or cherry-picked after it ended.
     log = _git(repo, "log", "--all", "--no-merges", "--numstat", "--no-renames",
-               f"--since={year - 1}-12-30", f"--until={year + 1}-01-02", f"--format={fmt}")
+               f"--since={year - 1}-12-30", f"--format={fmt}")
     name = repo.name
     for block in log.split(RS)[1:]:
         head, _, rest = block.partition("\n")
